@@ -8,16 +8,23 @@ on:
     - cron: "0 6 * * 1"
   push:
     branches: [main]
-    paths: [".github/workflows/cis-benchmark.yml"]
+    paths: [".github/workflows/cis-benchmark.yml", "deploy/cis/**"]
 
 jobs:
   kube-bench:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cluster: [defaut, durci]  # avant / après durcissement
     steps:
+      - uses: actions/checkout@v4
+
       - name: Cluster Kubernetes de test (kind)
         uses: helm/kind-action@v1
         with:
           cluster_name: cis
+          config: ${{ matrix.cluster == 'durci' && 'deploy/cis/kind-hardened.yaml' || '' }}
 
       - name: Exécution de kube-bench
         run: |
@@ -31,7 +38,7 @@ jobs:
           echo "----"
           grep -E "^[0-9]+ checks (PASS|FAIL|WARN|INFO)" kube-bench.txt
           {
-            echo "## Audit CIS Kubernetes (kube-bench)"
+            echo "## Audit CIS Kubernetes (kube-bench) – cluster ${{ matrix.cluster }}"
             echo '```'
             grep -E "^[0-9]+ checks (PASS|FAIL|WARN|INFO)" kube-bench.txt
             echo '```'
@@ -39,5 +46,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kube-bench-report
+          name: kube-bench-${{ matrix.cluster }}
           path: kube-bench.txt

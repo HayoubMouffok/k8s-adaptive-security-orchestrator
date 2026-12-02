@@ -1,0 +1,22 @@
+# Politique d'audit minimale (CIS 3.2.1 / 3.2.2) : trace qui fait quoi sur l'API Kubernetes.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  # Secrets, ConfigMaps et tokens : métadonnées seulement (jamais le contenu)
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps", "serviceaccounts/token"]
+  # Modifications des rôles et des droits : requête complète
+  - level: RequestResponse
+    verbs: ["create", "update", "patch", "delete"]
+    resources:
+      - group: "rbac.authorization.k8s.io"
+  # exec / attach dans un pod : action sensible
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/attach", "pods/portforward"]
+  # Le reste : métadonnées
+  - level: Metadata

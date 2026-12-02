@@ -1,0 +1,42 @@
+# Cluster kind durci selon le CIS Kubernetes Benchmark (corrige les contrôles en échec de kube-bench).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: deploy/cis/audit-policy.yaml
+        containerPath: /etc/kubernetes/audit/audit-policy.yaml
+        readOnly: true
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            profiling: "false"                              # 1.2.15
+            audit-policy-file: /etc/kubernetes/audit/audit-policy.yaml
+            audit-log-path: /var/log/kubernetes/audit.log   # 1.2.16
+            audit-log-maxage: "30"                          # 1.2.17
+            audit-log-maxbackup: "10"                       # 1.2.18
+            audit-log-maxsize: "100"                        # 1.2.19
+            service-account-extend-token-expiration: "false"  # 1.2.30
+          extraVolumes:
+            - name: audit-policy
+              hostPath: /etc/kubernetes/audit
+              mountPath: /etc/kubernetes/audit
+              readOnly: true
+              pathType: DirectoryOrCreate
+            - name: audit-logs
+              hostPath: /var/log/kubernetes
+              mountPath: /var/log/kubernetes
+              pathType: DirectoryOrCreate
+        controllerManager:
+          extraArgs:
+            profiling: "false"                              # 1.3.2
+            terminated-pod-gc-threshold: "100"              # 1.3.1
+        scheduler:
+          extraArgs:
+            profiling: "false"                              # 1.4.1
+      - |
+        kind: KubeletConfiguration
+        seccompDefault: true                                # 4.2.14
+        podPidsLimit: 4096                                  # 4.2.13
