@@ -3,3 +3,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 attacks/results/
+
+# SonarQube / couverture
+coverage.xml
+.coverage
+.scannerwork/
