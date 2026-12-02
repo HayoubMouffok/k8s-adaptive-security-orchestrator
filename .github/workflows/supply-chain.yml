@@ -1,0 +1,62 @@
+name: Supply chain
+
+# Sécurité de la chaîne d'approvisionnement :
+# image publiée sur GHCR -> SBOM (Syft) -> signature sans clé (Cosign / Sigstore)
+# -> attestation du SBOM -> vérification de la signature.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write   # publier l'image sur ghcr.io
+  id-token: write   # identité OIDC GitHub pour la signature sans clé
+
+env:
+  IMAGE: ghcr.io/hayoubmouffok/security-orchestrator
+
+jobs:
+  build-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build et publication de l'image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }},${{ env.IMAGE }}:latest
+
+      - name: SBOM (Syft, format SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Signature de l'image et attestation du SBOM (Cosign, sans clé)
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+
+      - name: Vérification de la signature
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify "$REF" \
+            --certificate-identity-regexp "^https://github.com/HayoubMouffok/k8s-adaptive-security-orchestrator/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            | jq -r '.[0].optional.Subject'
+          echo "Composants dans le SBOM : $(jq '.packages | length' sbom.spdx.json)"
