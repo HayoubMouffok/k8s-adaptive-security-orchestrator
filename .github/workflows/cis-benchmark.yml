@@ -1,0 +1,43 @@
+name: CIS Benchmark
+
+# Audit du cluster Kubernetes avec kube-bench (référentiel CIS) :
+# création d'un cluster kind, exécution de kube-bench, rapport en artefact.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  push:
+    branches: [main]
+    paths: [".github/workflows/cis-benchmark.yml"]
+
+jobs:
+  kube-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cluster Kubernetes de test (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cis
+
+      - name: Exécution de kube-bench
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/aquasecurity/kube-bench/main/job.yaml
+          kubectl wait --for=condition=complete job/kube-bench --timeout=300s
+          kubectl logs job/kube-bench > kube-bench.txt
+
+      - name: Synthèse
+        run: |
+          grep -E "^\[(FAIL|WARN)\]" kube-bench.txt | head -60 || true
+          echo "----"
+          grep -E "^[0-9]+ checks (PASS|FAIL|WARN|INFO)" kube-bench.txt
+          {
+            echo "## Audit CIS Kubernetes (kube-bench)"
+            echo '```'
+            grep -E "^[0-9]+ checks (PASS|FAIL|WARN|INFO)" kube-bench.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kube-bench-report
+          path: kube-bench.txt
