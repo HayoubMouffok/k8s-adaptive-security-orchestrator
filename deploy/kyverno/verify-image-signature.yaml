@@ -1,0 +1,40 @@
+# Admission Kubernetes : refuse toute image du projet qui n'est pas signée par la CI
+# (signature Cosign sans clé, identité OIDC GitHub Actions) ou qui n'a pas de SBOM attesté.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signature
+  annotations:
+    policies.kyverno.io/title: Images signées et SBOM obligatoires
+    policies.kyverno.io/category: Supply chain
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: signature-et-sbom
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/hayoubmouffok/*"
+          mutateDigest: true      # remplace le tag par le digest vérifié
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    subjectRegExp: "^https://github.com/HayoubMouffok/k8s-adaptive-security-orchestrator/.+"
+                    issuer: https://token.actions.githubusercontent.com
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          attestations:
+            - type: https://spdx.dev/Document   # le SBOM SPDX doit être attesté et signé
+              attestors:
+                - entries:
+                    - keyless:
+                        subjectRegExp: "^https://github.com/HayoubMouffok/k8s-adaptive-security-orchestrator/.+"
+                        issuer: https://token.actions.githubusercontent.com
+                        rekor:
+                          url: https://rekor.sigstore.dev

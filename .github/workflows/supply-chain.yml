@@ -19,6 +19,8 @@ env:
 jobs:
   build-sign:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -60,3 +62,40 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             | jq -r '.[0].optional.Subject'
           echo "Composants dans le SBOM : $(jq '.packages | length' sbom.spdx.json)"
+
+  # Preuve que le cluster bloque les images non signées (Kyverno verifyImages)
+  admission:
+    needs: build-sign
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+      - name: Installation de Kyverno
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm install kyverno kyverno/kyverno -n kyverno --create-namespace --wait --timeout 5m
+      - name: Image témoin non signée
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker pull busybox:1.36
+          docker tag busybox:1.36 ghcr.io/hayoubmouffok/security-orchestrator:unsigned-demo
+          docker push ghcr.io/hayoubmouffok/security-orchestrator:unsigned-demo
+      - name: Politique de vérification des signatures
+        run: |
+          # accès au registre privé pour lire les signatures
+          kubectl -n kyverno create secret docker-registry ghcr \
+            --docker-server=ghcr.io --docker-username=${{ github.actor }} --docker-password=${{ secrets.GITHUB_TOKEN }}
+          yq '.spec.rules[0].verifyImages[0].imageRegistryCredentials.secrets = ["ghcr"]' \
+            deploy/kyverno/verify-image-signature.yaml | kubectl apply -f -
+          kubectl wait --for=condition=Ready clusterpolicy/verify-image-signature --timeout=120s
+      - name: Image signée -> acceptée
+        run: |
+          kubectl run signee --image=ghcr.io/hayoubmouffok/security-orchestrator@${{ needs.build-sign.outputs.digest }} --dry-run=server -o name
+          echo "OK : image signée admise"
+      - name: Image non signée -> refusée
+        run: |
+          if kubectl run non-signee --image=ghcr.io/hayoubmouffok/security-orchestrator:unsigned-demo --dry-run=server 2> refus.txt; then
+            echo "ERREUR : l'image non signée a été admise"; exit 1
+          fi
+          cat refus.txt
+          echo "OK : image non signée refusée par Kyverno"
