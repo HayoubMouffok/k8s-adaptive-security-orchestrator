@@ -1,5 +1,7 @@
 # Orchestrateur adaptatif de sécurité Kubernetes
 
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=HayoubMouffok_k8s-adaptive-security-orchestrator&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=HayoubMouffok_k8s-adaptive-security-orchestrator) [![Security](https://sonarcloud.io/api/project_badges/measure?project=HayoubMouffok_k8s-adaptive-security-orchestrator&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=HayoubMouffok_k8s-adaptive-security-orchestrator) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=HayoubMouffok_k8s-adaptive-security-orchestrator&metric=coverage)](https://sonarcloud.io/summary/new_code?id=HayoubMouffok_k8s-adaptive-security-orchestrator)
+
 Détecte une attaque dans un cluster Kubernetes et **applique automatiquement une politique de blocage** ciblée sur le pod attaqué, en quelques fractions de seconde.
 
 Projet issu de mon mémoire de **Master Réseaux et Objets Connectés (CNAM, 2025)**, puis prolongé (v2) pour lever ses limites : blocage réel, attaques rejouables, mesure des faux positifs, validation humaine et métriques.
