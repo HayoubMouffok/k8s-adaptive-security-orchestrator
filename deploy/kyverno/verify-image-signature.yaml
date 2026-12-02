@@ -1,40 +1,41 @@
 # Admission Kubernetes : refuse toute image du projet qui n'est pas signée par la CI
-# (signature Cosign sans clé, identité OIDC GitHub Actions) ou qui n'a pas de SBOM attesté.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# (signature Cosign sans clé, identité OIDC GitHub Actions) ou qui n'a pas de SBOM attesté et signé.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-image-signature
-  annotations:
-    policies.kyverno.io/title: Images signées et SBOM obligatoires
-    policies.kyverno.io/category: Supply chain
 spec:
-  validationFailureAction: Enforce
-  webhookTimeoutSeconds: 30
-  rules:
-    - name: signature-et-sbom
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/hayoubmouffok/*"
-          mutateDigest: true      # remplace le tag par le digest vérifié
-          verifyDigest: true
-          required: true
-          attestors:
-            - entries:
-                - keyless:
-                    subjectRegExp: "^https://github.com/HayoubMouffok/k8s-adaptive-security-orchestrator/.+"
-                    issuer: https://token.actions.githubusercontent.com
-                    rekor:
-                      url: https://rekor.sigstore.dev
-          attestations:
-            - type: https://spdx.dev/Document   # le SBOM SPDX doit être attesté et signé
-              attestors:
-                - entries:
-                    - keyless:
-                        subjectRegExp: "^https://github.com/HayoubMouffok/k8s-adaptive-security-orchestrator/.+"
-                        issuer: https://token.actions.githubusercontent.com
-                        rekor:
-                          url: https://rekor.sigstore.dev
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "ghcr.io/hayoubmouffok/security-orchestrator*"
+  credentials:
+    secrets: [ghcr]   # secret docker-registry dans le namespace kyverno (registre privé)
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - subjectRegExp: '^https://github\.com/HayoubMouffok/k8s-adaptive-security-orchestrator/\.github/workflows/.*$'
+              issuer: https://token.actions.githubusercontent.com
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e > 0)
+      message: "Image non signée par la CI du projet"
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.ci])).all(e, e > 0)
+      message: "SBOM absent ou non signé"
