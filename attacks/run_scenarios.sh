@@ -61,7 +61,7 @@ echo "== B2 (légitime) : appel HTTP interne au service web"
 T=$(now); run -- curl -s -m 5 -o /dev/null http://web.demo.svc.cluster.local; sleep 5
 if run -- curl -s -m 5 -o /dev/null http://web.demo.svc.cluster.local; then R=false; else R=true; fi
 log B2 benign none "$T" "$R"
-echo "   trafic légitime toujours autorisé : $([ "$R" = false ] && echo oui || echo NON)"
+echo "   trafic légitime toujours autorisé : $([[ "$R" == false ]] && echo oui || echo NON)"
 
 echo "== M4 (T1528) : vol du jeton du compte de service"
 T=$(now); run -- cat /var/run/secrets/kubernetes.io/serviceaccount/token; sleep 8
@@ -73,7 +73,7 @@ echo "== B3 (légitime) : écriture d'un fichier temporaire par l'application"
 T=$(now); run -- sh -c 'echo cache > /tmp/app-cache && cat /tmp/app-cache'; sleep 5
 if run -- sh -c 'echo cache > /tmp/app-cache'; then R=false; else R=true; fi
 log B3 benign none "$T" "$R"
-echo "   action légitime toujours autorisée : $([ "$R" = false ] && echo oui || echo NON)"
+echo "   action légitime toujours autorisée : $([[ "$R" == false ]] && echo oui || echo NON)"
 
 echo "== M5 (T1105) : exécution d'un outil déposé dans /tmp"
 T=$(now); run -- sh -c 'cp /usr/bin/id /tmp/scan && /tmp/scan'; sleep 8
@@ -91,7 +91,7 @@ echo "== M3 (T1059) : shell interactif dans le conteneur (priorité Notice -> va
 T=$(now); shell; sleep 8
 NAME=$(curl -s "$API/events" | python3 -c \
   "import json,sys;e=[x for x in json.load(sys.stdin) if x.get('threat_type')=='shell_execution' and x.get('action')=='audit'];print(e[-1]['policy'] if e else '')")
-if [ -n "$NAME" ]; then
+if [[ -n "$NAME" ]]; then
   echo "   politique en audit : $NAME -> validation humaine simulée"
   curl -s -X POST "$API/approve/$NS/$NAME" >/dev/null; sleep 10
 fi
@@ -109,7 +109,7 @@ T=$(now); curl -s -m 5 -o /dev/null http://127.0.0.1:18081; sleep 5
 if curl -sf -m 5 -o /dev/null http://127.0.0.1:18081; then R=false; else R=true; fi
 kill $PFW 2>/dev/null
 log B4 benign none "$T" "$R"
-echo "   service toujours fonctionnel : $([ "$R" = false ] && echo oui || echo NON)"
+echo "   service toujours fonctionnel : $([[ "$R" == false ]] && echo oui || echo NON)"
 
 curl -s "$API/events" > results/events.json
 curl -s "$API/metrics" > results/metrics.txt

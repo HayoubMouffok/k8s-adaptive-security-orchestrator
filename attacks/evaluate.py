@@ -8,6 +8,7 @@ import json
 import statistics
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 WINDOW = timedelta(seconds=15)  # une alerte au-delà de ce délai n'est rattachée à aucun scénario
 
@@ -82,7 +83,18 @@ def report(r: dict) -> str:
     return "\n".join(lines)
 
 
+def safe_path(arg: str, base: Path) -> Path:
+    """Refuse tout chemin qui sort du dossier de travail (protection contre le path traversal)."""
+    path = (base / arg).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        raise SystemExit(f"Fichier invalide : {arg}")
+    return path
+
+
 if __name__ == "__main__":
-    scen = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
-    evts = json.load(open(sys.argv[2]))
+    base = Path.cwd().resolve()
+    with safe_path(sys.argv[1], base).open(encoding="utf-8") as f:
+        scen = [json.loads(line) for line in f if line.strip()]
+    with safe_path(sys.argv[2], base).open(encoding="utf-8") as f:
+        evts = json.load(f)
     print(report(evaluate(scen, evts)))
